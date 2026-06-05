@@ -1,0 +1,19 @@
+{
+  "description": "Golden regression sequence. Hand-traced trades + final state.",
+  "ops": [
+    {"type": "limit",  "order_id": 1, "side": "sell", "price": 101, "quantity": 5},
+    {"type": "limit",  "order_id": 2, "side": "sell", "price": 102, "quantity": 3},
+    {"type": "limit",  "order_id": 3, "side": "buy",  "price":  99, "quantity": 4},
+    {"type": "limit",  "order_id": 4, "side": "buy",  "price": 101, "quantity": 3},
+    {"type": "market", "order_id": 5, "side": "sell", "quantity": 2}
+  ],
+  "expected_trades": [
+    {"aggressor_order_id": 4, "passive_order_id": 1, "price": 101, "quantity": 3},
+    {"aggressor_order_id": 5, "passive_order_id": 3, "price":  99, "quantity": 2}
+  ],
+  "expected_state": {
+    "best_bid": 99,
+    "best_ask": 101,
+    "order_count": 3
+  }
+}

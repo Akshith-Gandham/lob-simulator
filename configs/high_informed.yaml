@@ -1,0 +1,26 @@
+tick_size: 0.01
+dt: 0.001
+n_steps: 10000
+seed: 7
+stp_mode: none
+
+price_process:
+  kind: gbm
+  mu: 0.0
+  sigma: 0.04
+  initial_price: 100.0
+
+flow:
+  arrival_rate: 15.0
+  informed_fraction: 0.8
+  mean_size: 12.0
+  aggressive_fraction: 0.6
+
+agent:
+  kind: avellaneda_stoikov
+  gamma: 0.2
+  sigma: 0.04
+  k: 100.0
+  T: 1.0
+  quote_size: 1
+  min_half_spread_ticks: 1
