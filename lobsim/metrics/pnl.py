@@ -8,10 +8,13 @@ class PnLTracker:
     inventory: int = 0
     cash: float = 0.0
     realized: float = 0.0
+    fees_paid: float = 0.0
     _avg_cost: float = 0.0
     history: list[tuple[float, float, int]] = field(default_factory=list)
 
-    def record_fill(self, *, side: str, price: float, quantity: int) -> None:
+    def record_fill(self, *, side: str, price: float, quantity: int,
+                    fee: float = 0.0) -> None:
+        """Book a fill; ``fee`` is charged to cash (negative = rebate)."""
         signed_qty = quantity if side == "buy" else -quantity
         new_inv = self.inventory + signed_qty
 
@@ -29,6 +32,8 @@ class PnLTracker:
                 self._avg_cost = price
 
         self.cash += (-price * quantity) if side == "buy" else (price * quantity)
+        self.cash -= fee
+        self.fees_paid += fee
         self.inventory = new_inv
 
     def mark_to_market(self, mid_price: float) -> float:

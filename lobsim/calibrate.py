@@ -55,6 +55,39 @@ def _fit_jump_diffusion(log_rets: np.ndarray, dt: float, z_threshold: float = 3.
     }
 
 
+def _kurtosis(log_rets: np.ndarray) -> float:
+    """Plain (non-excess) kurtosis; 3 for a normal distribution."""
+    centred = log_rets - np.mean(log_rets)
+    return float(np.mean(centred ** 4) / np.std(log_rets) ** 4)
+
+
+def _fit_closes(
+    closes: np.ndarray,
+    process: Literal["gbm", "jump", "auto"],
+    dt: float,
+    z_threshold: float,
+) -> dict:
+    """Fit GBM or jump-diffusion to a close series. ``auto`` picks jumps when
+    the return distribution is fat-tailed (kurtosis > 5)."""
+    log_rets = _log_returns(closes)
+    kurtosis = _kurtosis(log_rets)
+    if process == "gbm" or (process == "auto" and kurtosis <= 5.0):
+        params = _fit_gbm(log_rets, dt)
+    else:
+        params = _fit_jump_diffusion(log_rets, dt, z_threshold=z_threshold)
+    params["initial_price"] = round(float(closes[-1]), 4)
+    params["_kurtosis"] = round(kurtosis, 3)
+    return params
+
+
+def _fetch_closes(ticker: str, period: str, interval: str) -> np.ndarray:
+    hist = yf.Ticker(ticker).history(period=period, interval=interval)
+    closes = hist["Close"].dropna().to_numpy(dtype=float) if not hist.empty else np.array([])
+    if len(closes) == 0:
+        raise ValueError(f"No data returned for ticker {ticker!r}")
+    return closes
+
+
 def calibrate_from_ticker(
     ticker: str,
     period: str = "2y",
@@ -63,27 +96,10 @@ def calibrate_from_ticker(
     dt: float = 1.0 / 252,
     z_threshold: float = 3.0,
 ) -> dict:
-    hist = yf.Ticker(ticker).history(period=period, interval=interval)
-    if hist.empty:
-        raise ValueError(f"No data returned for ticker {ticker!r}")
-
-    closes = hist["Close"].dropna().to_numpy(dtype=float)
+    closes = _fetch_closes(ticker, period, interval)
     if len(closes) < 30:
         raise ValueError(f"Only {len(closes)} bars for {ticker!r}; need at least 30")
-
-    log_rets = _log_returns(closes)
-    kurtosis = float(
-        np.mean((log_rets - np.mean(log_rets)) ** 4) / np.std(log_rets) ** 4
-    )
-    initial_price = float(closes[-1])
-
-    if process == "gbm" or (process == "auto" and kurtosis <= 5.0):
-        params = _fit_gbm(log_rets, dt)
-    else:
-        params = _fit_jump_diffusion(log_rets, dt, z_threshold=z_threshold)
-
-    params["initial_price"] = round(initial_price, 4)
-    params["_kurtosis"] = round(kurtosis, 3)
+    params = _fit_closes(closes, process, dt, z_threshold)
     params["_n_bars"] = len(closes)
     params["_ticker"] = ticker
     return params
@@ -94,24 +110,11 @@ def calibrate_from_csv(
     close_col: str = "Close",
     process: Literal["gbm", "jump", "auto"] = "auto",
     dt: float = 1.0 / 252,
+    z_threshold: float = 3.0,
 ) -> dict:
     import pandas as pd
-    df = pd.read_csv(path)
-    closes = df[close_col].dropna().to_numpy(dtype=float)
-    log_rets = _log_returns(closes)
-    kurtosis = float(
-        np.mean((log_rets - np.mean(log_rets)) ** 4) / np.std(log_rets) ** 4
-    )
-    initial_price = float(closes[-1])
-
-    if process == "gbm" or (process == "auto" and kurtosis <= 5.0):
-        params = _fit_gbm(log_rets, dt)
-    else:
-        params = _fit_jump_diffusion(log_rets, dt)
-
-    params["initial_price"] = round(initial_price, 4)
-    params["_kurtosis"] = round(kurtosis, 3)
-    return params
+    closes = pd.read_csv(path)[close_col].dropna().to_numpy(dtype=float)
+    return _fit_closes(closes, process, dt, z_threshold)
 
 
 def fetch_price_series(
@@ -120,12 +123,9 @@ def fetch_price_series(
     interval: str = "1d",
     normalize_to: float = 100.0,
 ) -> np.ndarray:
-    hist = yf.Ticker(ticker).history(period=period, interval=interval)
-    closes = hist["Close"].dropna().to_numpy(dtype=float)
-    if len(closes) == 0:
-        raise ValueError(f"No price data for {ticker!r}")
-    scale = normalize_to / closes[0]
-    return (closes * scale).astype(np.float64)
+    """Real closes rescaled so the first bar equals ``normalize_to``."""
+    closes = _fetch_closes(ticker, period, interval)
+    return (closes * (normalize_to / closes[0])).astype(np.float64)
 
 
 __all__ = [

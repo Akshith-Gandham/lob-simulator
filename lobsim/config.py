@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, PositiveFloat, PositiveInt
+from pydantic import (
+    BaseModel, Field, NonNegativeInt, PositiveFloat, PositiveInt, model_validator,
+)
 
 
 class PriceProcessConfig(BaseModel):
@@ -29,10 +31,28 @@ class AgentConfig(BaseModel):
     gamma: PositiveFloat = 0.1
     sigma: PositiveFloat = 0.02
     k: PositiveFloat = 100.0
-    T: PositiveFloat = 1.0
+    # A-S terminal horizon. None -> whole run (n_steps * dt).
+    T: PositiveFloat | None = None
     quote_size: PositiveInt = 1
     half_spread_ticks: PositiveInt = 2
     min_half_spread_ticks: PositiveInt = 1
+    # Quotes that would cross the book are rejected rather than taking liquidity.
+    post_only: bool = True
+
+
+class VenueConfig(BaseModel):
+    """Exchange-side frictions. The defaults are a frictionless venue where the
+    MM is alone on the book, sees fresh data and pays no fees."""
+
+    # Fee per fill as basis points of notional; negative maker_fee_bps is a rebate.
+    maker_fee_bps: float = 0.0
+    taker_fee_bps: float = 0.0
+    # Other liquidity providers: this many units rest at each of the
+    # `background_levels` ticks either side of mid, queued ahead of the MM.
+    background_depth: NonNegativeInt = 0
+    background_levels: PositiveInt = 5
+    # Steps between the MM computing a quote and it going live on the book.
+    quote_latency_steps: NonNegativeInt = 0
 
 
 class BacktestConfig(BaseModel):
@@ -45,6 +65,26 @@ class BacktestConfig(BaseModel):
     price_process: PriceProcessConfig = PriceProcessConfig()
     flow: FlowConfig = FlowConfig()
     agent: AgentConfig = AgentConfig()
+    venue: VenueConfig = VenueConfig()
+
+    @property
+    def horizon(self) -> float:
+        return self.n_steps * self.dt
+
+    @property
+    def agent_T(self) -> float:
+        return self.agent.T if self.agent.T is not None else self.horizon
+
+    @model_validator(mode="after")
+    def _check_agent_horizon(self) -> "BacktestConfig":
+        # Past T, A-S time-to-maturity is clamped to epsilon and the inventory
+        # skew vanishes, so a T shorter than the run silently degrades the agent.
+        if self.agent.T is not None and self.agent.T < self.horizon:
+            raise ValueError(
+                f"agent.T={self.agent.T} is shorter than the run horizon "
+                f"n_steps*dt={self.horizon}; omit agent.T to use the run horizon"
+            )
+        return self
 
 
 __all__ = [
@@ -52,4 +92,5 @@ __all__ = [
     "BacktestConfig",
     "FlowConfig",
     "PriceProcessConfig",
+    "VenueConfig",
 ]

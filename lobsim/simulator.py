@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -10,7 +11,8 @@ Side = Literal["buy", "sell"]
 
 @dataclass
 class IncomingOrder:
-    order_id: int
+    """One arriving order. Order ids are assigned by the venue, not the flow."""
+
     side: Side
     price_tick: int
     quantity: int
@@ -28,16 +30,23 @@ class OrderFlowSimulator:
     mean_size: float = 10.0
     aggressive_fraction: float = 0.4
     spread_offset_dist: tuple[float, ...] = (0.5, 0.3, 0.2)
-    _next_order_id: int = field(default=1_000_000)
     _clock: float = field(default=0.0)
+    _offset_cdf: list[float] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        # Same cdf Generator.choice(p=...) builds internally, computed once.
+        weights = np.asarray(self.spread_offset_dist, dtype=float)
+        cdf = (weights / weights.sum()).cumsum()
+        cdf /= cdf[-1]
+        self._offset_cdf = cdf.tolist()
 
     def reset(self, clock: float = 0.0) -> None:
         self._clock = clock
 
     def _draw_offset_ticks(self) -> int:
-        weights = np.asarray(self.spread_offset_dist, dtype=float)
-        weights = weights / weights.sum()
-        return int(self.rng.choice(len(weights), p=weights))
+        # Equivalent to rng.choice(n, p=weights): one uniform draw, then
+        # searchsorted(side="right") on the cdf. Same stream, same result.
+        return bisect_right(self._offset_cdf, self.rng.random())
 
     def next_order(self, true_price: float, mid_price: float) -> IncomingOrder:
         dt = float(self.rng.exponential(1.0 / self.arrival_rate))
@@ -68,11 +77,7 @@ class OrderFlowSimulator:
 
         qty = int(self.rng.exponential(self.mean_size)) + 1
 
-        oid = self._next_order_id
-        self._next_order_id += 1
-
         return IncomingOrder(
-            order_id=oid,
             side=side,
             price_tick=price_tick,
             quantity=qty,

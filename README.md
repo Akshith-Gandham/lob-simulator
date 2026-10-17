@@ -4,7 +4,7 @@ A limit order book simulator with a Cython matching engine, Poisson order flow (
 
 ## What's in here
 
-**Matching engine** (`lobsim/_engine.pyx`): price-time priority, O(1) cancel via doubly-linked list per price level, SortedDict for O(log n) level management, self-trade prevention. Prices stored as integer ticks to avoid floating-point equality bugs.
+**Matching engine** (`lobsim/engine/`): price-time priority, GTC / IOC / FOK / post-only, self-trade prevention, prices stored as integer ticks (non-integer input is rejected). Every outcome, including rejections and expired IOC / FOK / market quantity, is in the event log. All book state is in C/C++: `std::map` of price levels (O(log n)), an intrusive doubly-linked FIFO per level, and an `std::unordered_map` order index for O(1) cancel. About 5x faster than the original pure-Python engine and 7x faster than the pure-Python reference (`lobsim/engine/reference.py`), which a differential property test checks it against (`make bench`).
 
 **Agents:**
 - `AvellanedaStoikovMM` — inventory-aware reservation price + optimal spread (A-S 2008)
@@ -48,6 +48,7 @@ Three configs are provided:
 | `configs/default.yaml` | GBM, 20% informed, A-S MM |
 | `configs/high_informed.yaml` | 80% informed, higher vol, stress test |
 | `configs/naive_baseline.yaml` | Same flow as default, naive MM |
+| `configs/realistic.yaml` | Default plus venue frictions: maker/taker fees, depth queued ahead of the MM, quote latency |
 
 ## Test
 
@@ -66,6 +67,10 @@ Covers: matching engine unit tests, property-based invariant tests (hypothesis),
   "final_pnl": 99.42,
   "n_trades": 847,
   "n_mm_fills": 847,
+  "fees_paid": -1.73,
+  "n_quotes_rejected": 0,
+  "n_rejected": 0,
+  "rejection_reasons": {},
   "adverse_selection": {
     "informed":   {"10": 0.031, "100": 0.089, "1000": 0.142},
     "uninformed": {"10": 0.001, "100": 0.003, "1000": 0.002},
@@ -78,7 +83,12 @@ Covers: matching engine unit tests, property-based invariant tests (hypothesis),
 
 ```
 lobsim/
-├── _engine.pyx          # Cython LOB — matching, cancel, STP
+├── engine/
+│   ├── _structs.pxd     # enums, RestingOrder / PriceLevel structs, Ladder
+│   ├── _price_level.pxd # FIFO queue ops on one price level
+│   ├── _events.pxd      # event-log record and its dict form
+│   ├── _book.pyx        # Order, Trade, LimitOrderBook (matching, cancel, STP)
+│   └── reference.py     # pure-Python reference (test oracle, benchmark baseline)
 ├── price_process.py
 ├── simulator.py
 ├── backtest.py
@@ -94,6 +104,7 @@ lobsim/
     ├── pnl.py
     ├── adverse_selection.py
     └── volatility.py
+benchmarks/
 configs/
 notebooks/
 tests/

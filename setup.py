@@ -3,9 +3,9 @@ from Cython.Build import cythonize
 
 extensions = [
     Extension(
-        name="lobsim._engine",
-        sources=["lobsim/_engine.pyx"],
-        language="c",
+        name="lobsim.engine._book",
+        sources=["lobsim/engine/_book.pyx"],
+        language="c++",
     ),
 ]
 

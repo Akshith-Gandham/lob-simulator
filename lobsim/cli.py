@@ -8,8 +8,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from lobsim.backtest import run_backtest
-from lobsim.calibrate import calibrate_from_ticker
+from lobsim.backtest import BacktestResult, run_backtest
 from lobsim.config import BacktestConfig
 from lobsim.plotting import render_all
 
@@ -23,14 +22,7 @@ def _load_config(path: Path | None, overrides: dict) -> BacktestConfig:
     return BacktestConfig(**base)
 
 
-def _run(args: argparse.Namespace) -> int:
-    cfg = _load_config(
-        Path(args.config) if args.config else None,
-        {"n_steps": args.steps, "seed": args.seed},
-    )
-    result = run_backtest(cfg)
-
-    out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
+def _write_history(result: BacktestResult, out: Path) -> None:
     df = pd.DataFrame({
         "mid": result.mid_history,
         "true_price": result.true_price_history,
@@ -44,10 +36,16 @@ def _run(args: argparse.Namespace) -> int:
     except ImportError:
         pass
 
+
+def _write_summary(result: BacktestResult, out: Path) -> None:
     summary = {
         "final_pnl": result.final_pnl,
         "n_trades": result.n_trades,
         "n_mm_fills": result.n_mm_fills,
+        "fees_paid": result.fees_paid,
+        "n_quotes_rejected": result.n_quotes_rejected,
+        "n_rejected": result.n_rejected,
+        "rejection_reasons": result.rejection_reasons,
         "adverse_selection": {
             k: {str(h): v for h, v in d.items()}
             for k, d in result.adverse_selection.items()
@@ -55,37 +53,56 @@ def _run(args: argparse.Namespace) -> int:
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
 
+
+def _merge_into_yaml(path: Path, price_process: dict) -> None:
+    """Update the ``price_process`` section of a config, keeping everything else."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing: dict = {}
+    if path.exists():
+        with open(path) as f:
+            existing = yaml.safe_load(f) or {}
+    existing.setdefault("price_process", {}).update(price_process)
+    with open(path, "w") as f:
+        yaml.safe_dump(existing, f, default_flow_style=False, sort_keys=False)
+
+
+def _run(args: argparse.Namespace) -> int:
+    cfg = _load_config(
+        Path(args.config) if args.config else None,
+        {"n_steps": args.steps, "seed": args.seed},
+    )
+    result = run_backtest(cfg)
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    _write_history(result, out)
+    _write_summary(result, out)
     if not args.no_plots:
         render_all(result, out)
 
     print(f"final_pnl={result.final_pnl:+.4f}  "
-          f"trades={result.n_trades}  mm_fills={result.n_mm_fills}")
+          f"trades={result.n_trades}  mm_fills={result.n_mm_fills}  "
+          f"fees={result.fees_paid:+.4f}  quotes_rejected={result.n_quotes_rejected}  "
+          f"rejected={result.n_rejected}")
     return 0
 
 
 def _calibrate(args: argparse.Namespace) -> int:
+    # Imported lazily: calibrate needs yfinance, which `run` does not.
+    from lobsim.calibrate import calibrate_from_ticker
+
     params = calibrate_from_ticker(
         ticker=args.ticker,
         period=args.period,
         interval=args.interval,
         process=args.process,
     )
-    meta_keys = ("_kurtosis", "_n_bars", "_ticker", "note")
-    display = {k: v for k, v in params.items() if not k.startswith("_")}
-    meta = {k: params[k] for k in meta_keys if k in params}
+    fitted = {k: v for k, v in params.items() if not k.startswith("_")}
     print(f"Calibrated from {args.ticker!r} ({params.get('_n_bars')} bars, "
           f"kurtosis={params.get('_kurtosis'):.3f})")
-    print(f"Process: {display}")
+    print(f"Process: {fitted}")
     if args.out:
-        out_path = Path(args.out)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        existing: dict = {}
-        if out_path.exists():
-            with open(out_path) as f:
-                existing = yaml.safe_load(f) or {}
-        existing.setdefault("price_process", {}).update(display)
-        with open(out_path, "w") as f:
-            yaml.safe_dump(existing, f, default_flow_style=False, sort_keys=False)
+        _merge_into_yaml(Path(args.out), fitted)
         print(f"Written to {args.out}")
     return 0
 

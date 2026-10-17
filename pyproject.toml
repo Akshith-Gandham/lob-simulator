@@ -35,10 +35,11 @@ dev = [
 lobsim = "lobsim.cli:main"
 
 [tool.setuptools]
-packages = ["lobsim", "lobsim.agents", "lobsim.metrics"]
+packages = ["lobsim", "lobsim.agents", "lobsim.engine", "lobsim.metrics"]
 
 [tool.setuptools.package-data]
-lobsim = ["*.pyx", "*.pxd", "py.typed"]
+lobsim = ["py.typed"]
+"lobsim.engine" = ["*.pyx", "*.pxd"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

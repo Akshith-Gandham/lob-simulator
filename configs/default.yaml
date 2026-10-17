@@ -21,6 +21,5 @@ agent:
   gamma: 0.1
   sigma: 0.02
   k: 100.0
-  T: 1.0
   quote_size: 1
   min_half_spread_ticks: 1

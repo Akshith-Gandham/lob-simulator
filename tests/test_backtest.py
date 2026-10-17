@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import math
 
-from lobsim.backtest import run_backtest
+import pytest
+from pydantic import ValidationError
+
+from lobsim.backtest import make_agent, run_backtest
 from lobsim.config import BacktestConfig
 
 
@@ -38,3 +41,14 @@ def test_different_seeds_diverge():
     a = run_backtest(BacktestConfig(n_steps=500, seed=1))
     b = run_backtest(BacktestConfig(n_steps=500, seed=2))
     assert a.pnl_history != b.pnl_history
+
+
+def test_agent_horizon_defaults_to_run_length():
+    cfg = BacktestConfig(n_steps=2000, dt=0.001)
+    assert cfg.agent_T == pytest.approx(2.0)
+    assert make_agent(cfg).T == pytest.approx(2.0)
+
+
+def test_agent_horizon_shorter_than_run_rejected():
+    with pytest.raises(ValidationError):
+        BacktestConfig(n_steps=2000, dt=0.001, agent={"T": 1.0})

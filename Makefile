@@ -1,4 +1,4 @@
-.PHONY: build install dev test lint fmt clean notebook run
+.PHONY: build install dev test bench lint fmt clean notebook run
 
 build:
 	python setup.py build_ext --inplace
@@ -11,6 +11,9 @@ dev: install build
 test:
 	pytest -v --cov=lobsim --cov-report=term-missing
 
+bench:
+	python benchmarks/bench_engine.py
+
 lint:
 	ruff check lobsim tests
 	mypy lobsim
@@ -20,7 +23,7 @@ fmt:
 
 clean:
 	rm -rf build dist *.egg-info __pycache__ .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage
-	rm -f lobsim/_engine.c lobsim/_engine*.so lobsim/_engine*.pyd lobsim/_engine.html
+	rm -f lobsim/engine/_book.cpp lobsim/engine/_book*.so lobsim/engine/_book*.pyd lobsim/engine/_book.html
 	find . -type d -name __pycache__ -exec rm -rf {} +
 
 run:

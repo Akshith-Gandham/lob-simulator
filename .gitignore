@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+build/
+*.egg-info/
+*.pyd
+*.so
+*.o
+lobsim/engine/_book.cpp
+.coverage
+.hypothesis/
+.pytest_cache/
+.claude/
+out.prof
