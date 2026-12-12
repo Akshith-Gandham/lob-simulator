@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "lobsim"
 version = "0.2.0"
 description = "Limit Order Book simulator and market-making agent (Cython core)"
-authors = [{ name = "Veda Gandham" }]
+authors = [{ name = "Akshith Gandham" }]
 license = { text = "MIT" }
 readme = "README.md"
 requires-python = ">=3.10"
