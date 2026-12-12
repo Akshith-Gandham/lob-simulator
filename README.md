@@ -60,24 +60,26 @@ Covers: matching engine unit tests, property-based invariant tests (hypothesis),
 
 ## Output format
 
-`summary.json`:
+`summary.json` (example: `default.yaml`, 50,000 steps, seed 42, at commit fe94d2e):
 
 ```json
 {
-  "final_pnl": 99.42,
-  "n_trades": 847,
-  "n_mm_fills": 847,
-  "fees_paid": -1.73,
+  "final_pnl": 85.23,
+  "n_trades": 24122,
+  "n_mm_fills": 24122,
+  "fees_paid": 0.0,
   "n_quotes_rejected": 0,
   "n_rejected": 0,
   "rejection_reasons": {},
   "adverse_selection": {
-    "informed":   {"10": 0.031, "100": 0.089, "1000": 0.142},
-    "uninformed": {"10": 0.001, "100": 0.003, "1000": 0.002},
-    "all":        {"10": 0.008, "100": 0.022, "1000": 0.034}
+    "informed":   {"10": 0.018, "100": 0.017, "1000": 0.060},
+    "uninformed": {"10": -0.008, "100": -0.007, "1000": -0.025},
+    "all":        {"10": 0.001, "100": 0.002, "1000": 0.004}
   }
 }
 ```
+
+Final P&L varies a lot across seeds (sd about 85 at 50,000 steps), so treat a single value as a format example. The committed `results/summary.json` (P&L 508.1, 24,641 fills) was produced by an earlier build and does not reproduce at this commit; its adverse-selection drifts do.
 
 ## Project layout
 
