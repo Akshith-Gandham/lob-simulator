@@ -229,13 +229,27 @@ cdef class LimitOrderBook:
             inc(it)
         return total
 
-    def bid_levels(self):
-        """[(price, total_quantity, order_count)], best first."""
-        return _level_summary(&self._bids)
+    def bid_levels(self, max_levels=None):
+        """[(price, total_quantity, order_count)], best first, at most ``max_levels``."""
+        return _level_summary(&self._bids, _limit(max_levels))
 
-    def ask_levels(self):
-        """[(price, total_quantity, order_count)], best first."""
-        return _level_summary(&self._asks)
+    def ask_levels(self, max_levels=None):
+        """[(price, total_quantity, order_count)], best first, at most ``max_levels``."""
+        return _level_summary(&self._asks, _limit(max_levels))
+
+    def queue_ahead(self, order_id):
+        """Total quantity resting ahead of ``order_id`` in its price level's FIFO."""
+        cdef unordered_map[i64, RestingOrder*].iterator it = self._by_id.find(
+            _as_int(order_id, "order_id"))
+        if it == self._by_id.end():
+            raise KeyError(f"order {order_id} not found")
+        cdef RestingOrder* node = deref(it).second.level.head
+        cdef RestingOrder* target = deref(it).second
+        cdef i64 ahead = 0
+        while node != target:
+            ahead += node.quantity
+            node = node.next
+        return ahead
 
     def order_count(self):
         return self._by_id.size()
@@ -543,14 +557,24 @@ cdef inline PriceLevel* _best(Ladder* ladder) noexcept:
     return deref(ladder.begin()).second
 
 
-cdef list _level_summary(Ladder* ladder):
+cdef i64 _limit(object max_levels) except -1:
+    if max_levels is None:
+        return 0x3FFFFFFFFFFFFFFF
+    cdef i64 n = _as_int(max_levels, "max_levels")
+    if n < 0:
+        raise ValueError("max_levels must be non-negative")
+    return n
+
+
+cdef list _level_summary(Ladder* ladder, i64 limit):
     cdef list out = []
     cdef Ladder.iterator it = ladder.begin()
     cdef PriceLevel* lvl
-    while it != ladder.end():
+    while it != ladder.end() and limit != 0:
         lvl = deref(it).second
         out.append((lvl.price, lvl.total_quantity, lvl.order_count))
         inc(it)
+        limit -= 1
     return out
 
 

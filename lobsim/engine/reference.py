@@ -14,6 +14,7 @@ Contract shared by both engines:
 """
 from __future__ import annotations
 
+import itertools
 import operator
 from dataclasses import dataclass
 
@@ -189,13 +190,30 @@ class LimitOrderBook:
     def contains(self, order_id):
         return _as_int(order_id, "order_id") in self._orders_by_id
 
-    def bid_levels(self):
+    def bid_levels(self, max_levels=None):
+        if max_levels is not None and _as_int(max_levels, "max_levels") < 0:
+            raise ValueError("max_levels must be non-negative")
         return [(-k, lvl.total_quantity, lvl.order_count)
-                for k, lvl in self._bids.items()]
+                for k, lvl in itertools.islice(self._bids.items(), max_levels)]
 
-    def ask_levels(self):
+    def ask_levels(self, max_levels=None):
+        if max_levels is not None and _as_int(max_levels, "max_levels") < 0:
+            raise ValueError("max_levels must be non-negative")
         return [(k, lvl.total_quantity, lvl.order_count)
-                for k, lvl in self._asks.items()]
+                for k, lvl in itertools.islice(self._asks.items(), max_levels)]
+
+    def queue_ahead(self, order_id):
+        node = self._orders_by_id.get(_as_int(order_id, "order_id"))
+        if node is None:
+            raise KeyError(f"order {order_id} not found")
+        lvl = (self._bids if node.order.side == "buy" else self._asks)[
+            -node.order.price if node.order.side == "buy" else node.order.price]
+        ahead = 0
+        cur = lvl.head
+        while cur is not node:
+            ahead += cur.order.quantity
+            cur = cur.next
+        return ahead
 
     def clear_events(self):
         self.events.clear()
