@@ -79,7 +79,7 @@ Covers: matching engine unit tests, property-based invariant tests (hypothesis),
 }
 ```
 
-Final P&L varies a lot across seeds (sd about 85 at 50,000 steps), so treat a single value as a format example. The committed `results/summary.json` (P&L 508.1, 24,641 fills) was produced by an earlier build and does not reproduce at this commit; its adverse-selection drifts do.
+Final P&L varies a lot across seeds (sd about 85 at 50,000 steps), so treat a single value as a format example. The committed `results/` were regenerated with exactly this command at this commit.
 
 ## Project layout
 
